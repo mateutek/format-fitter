@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Format Nesting</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --panel: #1d2026;
+    --panel2: #23272f;
+    --border: #31353d;
+    --text: #e8eaed;
+    --muted: #9aa0a8;
+    --accent: #4f8ef7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+  #sidebar {
+    width: 320px;
+    min-width: 320px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 { font-size: 16px; font-weight: 600; }
+  h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; }
+  .section { }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  label { font-size: 12px; color: var(--muted); }
+  input[type=number], input[type=text] {
+    width: 100%;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  input[type=number]:focus, input[type=text]:focus { outline: 1px solid var(--accent); }
+  input[type=color] {
+    width: 28px; height: 28px; padding: 0; border: none; background: none; cursor: pointer;
+  }
+  button {
+    background: var(--accent);
+    border: none;
+    border-radius: 6px;
+    color: #fff;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.secondary {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-weight: 500;
+  }
+  button.icon {
+    width: 26px; height: 26px; padding: 0;
+    background: transparent; color: var(--muted);
+    font-size: 15px; line-height: 1;
+  }
+  button.icon:hover { color: #f66; }
+  .fmt-row {
+    display: grid;
+    grid-template-columns: 28px 1fr 64px 26px;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .fmt-dims { font-size: 13px; }
+  .fmt-dims small { color: var(--muted); }
+  .add-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 6px;
+    align-items: center;
+  }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  #results { display: flex; flex-wrap: wrap; gap: 6px; }
+  .res-btn {
+    width: auto; padding: 6px 10px; font-size: 12px; font-weight: 600;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+  }
+  .res-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .res-btn.best { border-color: #c9a227; color: #e8c34a; }
+  .res-btn.best.active { background: #c9a227; color: #1d2026; }
+  #progBar {
+    height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  #progFill { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s; }
+  #progText { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  #stats {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.7;
+    display: none;
+  }
+  #stats .big { font-size: 20px; font-weight: 700; }
+  #stats .warn { color: #f6a04f; }
+  #stats .ok { color: #5fd08a; }
+  #canvasWrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow: hidden;
+  }
+  canvas { max-width: 100%; max-height: 100%; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h1>Format Nesting</h1>
+
+  <div class="section">
+    <h2>Sheet</h2>
+    <div class="row">
+      <div style="flex:1"><label>Width</label><input type="number" id="plateW" value="120" min="1"></div>
+      <div style="flex:1"><label>Height</label><input type="number" id="plateH" value="168" min="1"></div>
+    </div>
+    <div class="row">
+      <div style="flex:1"><label>Kerf (blade width)</label><input type="number" id="kerf" value="0" min="0" step="0.5"></div>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="allowRotate" checked>
+      <label for="allowRotate">Allow 90° rotation</label>
+    </div>
+    <div class="checkbox-row" style="margin-top:6px">
+      <input type="checkbox" id="protectLeftover">
+      <label for="protectLeftover">Keep largest leftover intact (don't fill it)</label>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <div style="flex:1"><label>Iterations</label><input type="number" id="iters" value="100" min="1" max="2000"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Formats</h2>
+    <div id="fmtList"></div>
+    <div class="hint">Predefined formats sit at fixed positions (reference layout). Raise qty to pack extra copies into the free space. Custom formats removable with ✕.</div>
+  </div>
+
+  <div class="section">
+    <h2>Add format</h2>
+    <div class="add-row">
+      <input type="number" id="newW" placeholder="W" min="1">
+      <input type="number" id="newH" placeholder="H" min="1">
+      <input type="number" id="newQ" placeholder="Qty" min="1" value="1">
+      <input type="color" id="newC" value="#4f8ef7">
+    </div>
+    <div style="margin-top:8px"><button class="secondary" id="addBtn">+ Add format</button></div>
+  </div>
+
+  <button id="packBtn">Pack sheet</button>
+
+  <div id="progress" style="display:none">
+    <div id="progBar"><div id="progFill"></div></div>
+    <div id="progText"></div>
+  </div>
+
+  <div class="section" id="resultsSection" style="display:none">
+    <h2>Top results</h2>
+    <div id="results"></div>
+  </div>
+
+  <div id="stats"></div>
+</div>
+
+<div id="canvasWrap">
+  <canvas id="cv" width="800" height="1200"></canvas>
+</div>
+
+<script>
+// ---------- Predefined formats (required minimum setup, always present, not removable) ----------
+const PREDEFINED = [
+  { w: 18, h: 30, qty: 9, minQty: 9, color: '#d94f4f', name: '18×30', locked: true },
+  { w: 14, h: 22, qty: 4, minQty: 4, color: '#4fa8a0', name: '14×22', locked: true },
+  { w: 25, h: 25, qty: 3, minQty: 3, color: '#e8962e', name: '25×25', locked: true },
+  { w: 11, h: 30, qty: 4, minQty: 4, color: '#ef8354', name: '11×30', locked: true },
+  { w: 32, h: 24, qty: 2, minQty: 2, color: '#8e2fbe', name: '32×24', locked: true },
+];
+
+// ---------- Fixed layout: predefined pieces at their required positions (from reference image) ----------
+// Plate 120 × 168. fi = index into PREDEFINED. w/h as placed (may be rotated vs format dims).
+const FIXED_LAYOUT = [
+  // top row (left → right)
+  { fi: 1, x:   0, y:   0, w: 14, h: 22 },
+  { fi: 0, x:  14, y:   0, w: 30, h: 18 },
+  { fi: 0, x:  44, y:   0, w: 18, h: 30 },
+  { fi: 1, x:  62, y:   0, w: 22, h: 14 },
+  { fi: 3, x:  84, y:   0, w: 11, h: 30 },
+  { fi: 2, x:  95, y:   0, w: 25, h: 25 },
+  // left column (top → bottom)
+  { fi: 2, x:   0, y:  22, w: 25, h: 25 },
+  { fi: 0, x:   0, y:  47, w: 18, h: 30 },
+  { fi: 0, x:   0, y:  77, w: 30, h: 18 },
+  { fi: 4, x:   0, y:  95, w: 24, h: 32 },
+  { fi: 3, x:   0, y: 127, w: 30, h: 11 },
+  // bottom row (left → right)
+  { fi: 0, x:   0, y: 138, w: 18, h: 30 },
+  { fi: 2, x:  18, y: 143, w: 25, h: 25 },
+  { fi: 3, x:  43, y: 138, w: 11, h: 30 },
+  { fi: 1, x:  54, y: 154, w: 22, h: 14 },
+  { fi: 0, x:  76, y: 150, w: 30, h: 18 },
+  { fi: 1, x: 106, y: 146, w: 14, h: 22 },
+  // right column (top → bottom)
+  { fi: 0, x: 102, y:  25, w: 18, h: 30 },
+  { fi: 3, x:  90, y:  55, w: 30, h: 11 },
+  { fi: 4, x:  96, y:  66, w: 24, h: 32 },
+  { fi: 0, x:  90, y:  98, w: 30, h: 18 },
+  { fi: 0, x: 102, y: 116, w: 18, h: 30 },
+];
+const FIXED_EXTENT = FIXED_LAYOUT.reduce(
+  (m, p) => ({ w: Math.max(m.w, p.x + p.w), h: Math.max(m.h, p.y + p.h) }), { w: 0, h: 0 });
+
+let formats = PREDEFINED.map(f => ({ ...f }));
+let lastResult = null;
+
+// ---------- MaxRects packer ----------
+class MaxRects {
+  constructor(w, h) {
+    this.w = w; this.h = h;
+    this.free = [{ x: 0, y: 0, w, h }];
+    this.placed = [];
+  }
+
+  // heuristics: score a candidate position (lower = better)
+  static score(heur, fr, w, h) {
+    const dw = fr.w - w, dh = fr.h - h;
+    switch (heur) {
+      case 'BSSF': return [Math.min(dw, dh), Math.max(dw, dh)];
+      case 'BLSF': return [Math.max(dw, dh), Math.min(dw, dh)];
+      case 'BAF':  return [fr.w * fr.h - w * h, Math.min(dw, dh)];
+      case 'BL':   return [fr.y + h, fr.x];
+    }
+  }
+
+  findBest(w, h, allowRotate, heur) {
+    let best = null;
+    for (const fr of this.free) {
+      for (const rot of allowRotate && w !== h ? [false, true] : [false]) {
+        const pw = rot ? h : w, ph = rot ? w : h;
+        if (pw <= fr.w && ph <= fr.h) {
+          const s = MaxRects.score(heur, fr, pw, ph);
+          if (!best || s[0] < best.s[0] || (s[0] === best.s[0] && s[1] < best.s[1])) {
+            best = { x: fr.x, y: fr.y, w: pw, h: ph, rot, s };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  place(node) {
+    const next = [];
+    for (const fr of this.free) {
+      if (node.x >= fr.x + fr.w || node.x + node.w <= fr.x ||
+          node.y >= fr.y + fr.h || node.y + node.h <= fr.y) {
+        next.push(fr);
+        continue;
+      }
+      // split fr around node
+      if (node.x > fr.x)                 next.push({ x: fr.x, y: fr.y, w: node.x - fr.x, h: fr.h });
+      if (node.x + node.w < fr.x + fr.w) next.push({ x: node.x + node.w, y: fr.y, w: fr.x + fr.w - (node.x + node.w), h: fr.h });
+      if (node.y > fr.y)                 next.push({ x: fr.x, y: fr.y, w: fr.w, h: node.y - fr.y });
+      if (node.y + node.h < fr.y + fr.h) next.push({ x: fr.x, y: node.y + node.h, w: fr.w, h: fr.y + fr.h - (node.y + node.h) });
+    }
+    // prune rects contained in others
+    this.free = next.filter((a, i) =>
+      !next.some((b, j) => j !== i &&
+        b.x <= a.x && b.y <= a.y &&
+        b.x + b.w >= a.x + a.w && b.y + b.h >= a.y + a.h &&
+        (b.w > a.w || b.h > a.h || j < i)));
+    this.placed.push(node);
+  }
+
+  largestFreeArea() {
+    return this.free.reduce((m, r) => Math.max(m, r.w * r.h), 0);
+  }
+}
+
+function fixedNodes(kerf) {
+  // fixed-layout pieces as pre-placed nodes (kerf-inflated so extras keep blade distance)
+  return FIXED_LAYOUT.map(p => {
+    const f = PREDEFINED[p.fi];
+    return {
+      x: p.x, y: p.y, w: p.w + kerf, h: p.h + kerf,
+      rot: p.w !== f.w, fixed: true,
+      piece: { w: f.w, h: f.h, color: f.color, name: f.name, fi: p.fi },
+    };
+  });
+}
+
+const HEURS = ['BSSF', 'BAF', 'BLSF', 'BL'];
+const SORTS = {
+  area:      (a, b) => b.w * b.h - a.w * a.h,
+  longSide:  (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h),
+  shortSide: (a, b) => Math.min(b.w, b.h) - Math.min(a.w, a.h),
+  perim:     (a, b) => (b.w + b.h) - (a.w + a.h),
+  width:     (a, b) => b.w - a.w,
+  height:    (a, b) => b.h - a.h,
+};
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// one full pack attempt: fixed layout → user extras → unlimited catalog fill
+function packOnce(plateW, plateH, extras, allowRotate, kerf, opts) {
+  const packer = new MaxRects(plateW + kerf, plateH + kerf);
+  for (const node of fixedNodes(kerf)) packer.place(node);
+
+  const queue = opts.sort ? [...extras].sort(opts.sort) : shuffle(extras);
+  const unplaced = [];
+  for (const p of queue) {
+    const heur = opts.heur || HEURS[Math.floor(Math.random() * HEURS.length)];
+    const node = packer.findBest(p.w + kerf, p.h + kerf, allowRotate, heur);
+    if (node) { node.piece = p; packer.place(node); } else unplaced.push(p);
+  }
+
+  let reservedLfr = null;
+  if (opts.protectLeftover) {
+    reservedLfr = clampedLargestFree(packer, plateW, plateH);
+    if (reservedLfr) packer.place({ ...reservedLfr, reserved: true });
+  }
+
+  // fill every remaining gap with unlimited catalog pieces
+  const byArea = [...formats].sort(SORTS.area);
+  const filled = [];
+  for (;;) {
+    const order = opts.random && Math.random() < 0.35 ? shuffle(formats) : byArea;
+    const heur = opts.random ? HEURS[Math.floor(Math.random() * HEURS.length)] : (opts.heur || 'BAF');
+    let placed = false;
+    for (const f of order) {
+      const node = packer.findBest(f.w + kerf, f.h + kerf, allowRotate, heur);
+      if (node) {
+        node.piece = { w: f.w, h: f.h, color: f.color, name: `${f.w}×${f.h}` };
+        node.fill = true;
+        packer.place(node);
+        filled.push(node);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) break;
+  }
+
+  const placedArea = packer.placed.reduce((s, n) => s + (n.piece ? n.piece.w * n.piece.h : 0), 0);
+  const lf = reservedLfr || clampedLargestFree(packer, plateW, plateH);
+  const largestFree = lf ? lf.w * lf.h : 0;
+  return { packer, unplaced, filled, reservedLfr, placedArea, largestFree, label: opts.label };
+}
+
+let cancelRun = false;
+
+async function runIterations(plateW, plateH, extras, allowRotate, kerf, iterations, protectLeftover, onProgress) {
+  // rank: max used area, then biggest contiguous leftover, then fewer cuts
+  const cmp = (a, b) =>
+    b.placedArea - a.placedArea ||
+    b.largestFree - a.largestFree ||
+    a.packer.placed.length - b.packer.placed.length;
+  const top = [];
+  const push = r => {
+    if (top.length === 10 && cmp(r, top[9]) >= 0) return;
+    top.push(r);
+    top.sort(cmp);
+    if (top.length > 10) top.pop();
+  };
+
+  // deterministic strategy grid first (24 combos), then randomized restarts
+  const combos = [];
+  for (const sk of Object.keys(SORTS)) for (const heur of HEURS) combos.push([sk, heur]);
+
+  let i = 0;
+  let batch = 25; // adapts to ~60ms per chunk so the UI stays responsive
+  while (i < iterations && !cancelRun) {
+    const t0 = performance.now();
+    const end = Math.min(i + batch, iterations);
+    for (; i < end; i++) {
+      const opts = i < combos.length
+        ? { sort: SORTS[combos[i][0]], heur: combos[i][1], protectLeftover, label: `${combos[i][0]}/${combos[i][1]}` }
+        : { random: true, protectLeftover, label: `random #${i + 1}` };
+      push(packOnce(plateW, plateH, extras, allowRotate, kerf, opts));
+    }
+    const dt = performance.now() - t0;
+    batch = Math.max(5, Math.min(5000, Math.round(batch * 60 / Math.max(dt, 1))));
+    if (onProgress) onProgress(i, iterations, top[0]);
+    await new Promise(r => setTimeout(r, 0)); // yield to UI
+  }
+  return top;
+}
+
+function clampedLargestFree(packer, plateW, plateH) {
+  let lfr = null;
+  for (const fr of packer.free) {
+    const w = Math.min(fr.x + fr.w, plateW) - fr.x;
+    const h = Math.min(fr.y + fr.h, plateH) - fr.y;
+    if (w > 0 && h > 0 && (!lfr || w * h > lfr.w * lfr.h)) lfr = { x: fr.x, y: fr.y, w, h };
+  }
+  return lfr;
+}
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+
+// ---------- Best-result persistence (localStorage, keyed by full config) ----------
+const BEST_KEY = 'formatNesting.best';
+// migrate saved bests from the old app name
+if (!localStorage.getItem(BEST_KEY) && localStorage.getItem('steelNesting.best')) {
+  localStorage.setItem(BEST_KEY, localStorage.getItem('steelNesting.best'));
+  localStorage.removeItem('steelNesting.best');
+}
+
+function configSig() {
+  return JSON.stringify({
+    w: +$('plateW').value, h: +$('plateH').value,
+    k: +$('kerf').value, r: $('allowRotate').checked, p: $('protectLeftover').checked,
+    f: formats.map(f => [f.w, f.h, f.qty, f.minQty || 0]),
+  });
+}
+
+function serializeResult(r) {
+  return {
+    placed: r.packer.placed.filter(n => n.piece).map(n => ({
+      x: n.x, y: n.y, w: n.w, h: n.h,
+      rot: !!n.rot, fixed: !!n.fixed, fill: !!n.fill,
+      piece: { w: n.piece.w, h: n.piece.h, color: n.piece.color, name: n.piece.name },
+    })),
+    unplaced: r.unplaced.map(p => ({ name: p.name })),
+    placedArea: r.placedArea,
+    largestFree: r.largestFree,
+    lfr: r.reservedLfr || clampedLargestFree(r.packer, r.plateW, r.plateH),
+    label: r.label, plateW: r.plateW, plateH: r.plateH, kerf: r.kerf,
+  };
+}
+
+function deserializeResult(s) {
+  return {
+    packer: { placed: s.placed, free: [] },
+    unplaced: s.unplaced,
+    filled: s.placed.filter(n => n.fill),
+    placedArea: s.placedArea, largestFree: s.largestFree,
+    reservedLfr: s.lfr, label: s.label + ' (saved)',
+    plateW: s.plateW, plateH: s.plateH, kerf: s.kerf,
+  };
+}
+
+function loadBestStore() {
+  try { return JSON.parse(localStorage.getItem(BEST_KEY)) || {}; } catch { return {}; }
+}
+function getSavedBest() { return loadBestStore()[configSig()] || null; }
+function maybeSaveBest(r) {
+  const prev = getSavedBest();
+  if (prev && prev.placedArea >= r.placedArea) return;
+  const store = loadBestStore();
+  store[configSig()] = serializeResult(r);
+  localStorage.setItem(BEST_KEY, JSON.stringify(store));
+}
+
+function renderFormats() {
+  const el = $('fmtList');
+  el.innerHTML = '';
+  formats.forEach((f, i) => {
+    const row = document.createElement('div');
+    row.className = 'fmt-row';
+    row.innerHTML = `
+      <input type="color" value="${f.color}" data-i="${i}" data-k="color">
+      <div class="fmt-dims">${f.w} × ${f.h}${f.locked ? ` <small>min ${f.minQty}</small>` : ''}</div>
+      <input type="number" min="${f.locked ? f.minQty : 0}" value="${f.qty}" data-i="${i}" data-k="qty">
+      ${f.locked ? '<span></span>' : `<button class="icon" data-i="${i}" data-k="del">✕</button>`}`;
+    el.appendChild(row);
+  });
+}
+
+$('fmtList').addEventListener('input', e => {
+  const i = +e.target.dataset.i, k = e.target.dataset.k;
+  if (k === 'qty') formats[i].qty = Math.max(formats[i].locked ? formats[i].minQty : 0, +e.target.value || 0);
+  if (k === 'color') formats[i].color = e.target.value;
+});
+$('fmtList').addEventListener('change', e => {
+  if (e.target.dataset.k === 'qty') renderFormats(); // snap display back to clamped value
+});
+$('fmtList').addEventListener('click', e => {
+  if (e.target.dataset.k === 'del') {
+    formats.splice(+e.target.dataset.i, 1);
+    renderFormats();
+  }
+});
+
+$('addBtn').addEventListener('click', () => {
+  const w = +$('newW').value, h = +$('newH').value, q = +$('newQ').value || 1;
+  if (!(w > 0 && h > 0)) return;
+  formats.push({ w, h, qty: q, color: $('newC').value, name: `${w}×${h}` });
+  $('newW').value = ''; $('newH').value = ''; $('newQ').value = '1';
+  renderFormats();
+});
+
+function fmtTime(sec) {
+  if (sec < 60) return Math.ceil(sec) + 's';
+  if (sec < 3600) return Math.floor(sec / 60) + 'm ' + Math.ceil(sec % 60) + 's';
+  return Math.floor(sec / 3600) + 'h ' + Math.ceil((sec % 3600) / 60) + 'm';
+}
+
+let running = false;
+
+$('packBtn').addEventListener('click', async () => {
+  if (running) { cancelRun = true; return; } // second click = stop
+
+  const plateW = +$('plateW').value, plateH = +$('plateH').value;
+  const kerf = Math.max(0, +$('kerf').value || 0);
+  const allowRotate = $('allowRotate').checked;
+  if (!(plateW > 0 && plateH > 0)) return;
+
+  if (plateW < FIXED_EXTENT.w || plateH < FIXED_EXTENT.h) {
+    $('stats').style.display = 'block';
+    $('stats').innerHTML = `<div class="warn">Sheet too small for the fixed layout — needs at least ${FIXED_EXTENT.w} × ${FIXED_EXTENT.h}.</div>`;
+    return;
+  }
+
+  // fixed layout covers the minimum quantities; only extras get packed into free space
+  const extras = [];
+  formats.forEach((f, fi) => {
+    const extra = f.qty - (f.minQty || 0);
+    for (let k = 0; k < extra; k++) extras.push({ w: f.w, h: f.h, color: f.color, name: `${f.w}×${f.h}`, fi });
+  });
+
+  const iters = Math.max(1, Math.min(1000000, +$('iters').value || 100));
+  running = true;
+  cancelRun = false;
+  $('packBtn').textContent = 'Stop';
+  const showProgress = iters > 200;
+  if (showProgress) $('progress').style.display = 'block';
+
+  const t0 = performance.now();
+  let lastPreview = 0;
+  const plateArea = plateW * plateH;
+
+  topResults = await runIterations(plateW, plateH, extras, allowRotate, kerf, iters,
+    $('protectLeftover').checked, (done, total, best) => {
+      if (!showProgress || !best) return;
+      $('progFill').style.width = (done / total * 100) + '%';
+      const elapsed = (performance.now() - t0) / 1000;
+      const eta = elapsed / done * (total - done);
+      $('progText').textContent =
+        `${done.toLocaleString()} / ${total.toLocaleString()} · best ${(best.placedArea / plateArea * 100).toFixed(1)}% · ETA ${fmtTime(eta)}`;
+      // live preview of current best, throttled
+      if (performance.now() - lastPreview > 600) {
+        lastPreview = performance.now();
+        lastResult = { ...best, plateW, plateH, kerf, rank: 1 };
+        draw();
+      }
+    });
+
+  topResults.forEach(r => { r.plateW = plateW; r.plateH = plateH; r.kerf = kerf; });
+  maybeSaveBest(topResults[0]);
+
+  running = false;
+  cancelRun = false;
+  $('packBtn').textContent = 'Pack sheet';
+  $('progress').style.display = 'none';
+  renderResults();
+  viewResult(0);
+});
+
+let topResults = [];
+let activeResult = 0;
+
+function renderResults() {
+  $('resultsSection').style.display = 'block';
+  const el = $('results');
+  el.innerHTML = '';
+  const saved = getSavedBest();
+  if (saved) {
+    const b = document.createElement('button');
+    b.className = 'res-btn best' + (activeResult === 'best' ? ' active' : '');
+    b.textContent = `★ ${(saved.placedArea / (saved.plateW * saved.plateH) * 100).toFixed(1)}%`;
+    b.title = 'Best result ever saved for this configuration';
+    b.addEventListener('click', () => viewResult('best'));
+    el.appendChild(b);
+  }
+  topResults.forEach((r, i) => {
+    const b = document.createElement('button');
+    b.className = 'res-btn' + (i === activeResult ? ' active' : '');
+    b.textContent = `#${i + 1} · ${(r.placedArea / (r.plateW * r.plateH) * 100).toFixed(1)}%`;
+    b.addEventListener('click', () => viewResult(i));
+    el.appendChild(b);
+  });
+}
+
+function viewResult(i) {
+  activeResult = i;
+  if (i === 'best') {
+    const saved = getSavedBest();
+    if (!saved) return;
+    lastResult = deserializeResult(saved);
+    lastResult.rank = '★ saved best';
+  } else {
+    lastResult = topResults[i];
+    lastResult.rank = '#' + (i + 1);
+  }
+  renderResults();
+  draw();
+  showStats();
+}
+
+function showStats() {
+  const r = lastResult;
+  const plateArea = r.plateW * r.plateH;
+  const util = (r.placedArea / plateArea * 100).toFixed(1);
+  const leftover = plateArea - r.placedArea;
+  const realNodes = r.packer.placed.filter(n => n.piece);
+  const fixedCount = realNodes.filter(n => n.fixed).length;
+  const filled = r.filled || [];
+  const extraPlaced = realNodes.length - fixedCount - filled.length;
+
+  const lfr = r.reservedLfr || clampedLargestFree(r.packer, r.plateW, r.plateH);
+
+  const byName = arr => {
+    const m = {};
+    arr.forEach(p => { const n = p.piece ? p.piece.name : p.name; m[n] = (m[n] || 0) + 1; });
+    return Object.entries(m).map(([n, c]) => `${c}× ${n}`).join(', ');
+  };
+
+  $('stats').style.display = 'block';
+  $('stats').innerHTML = `
+    <div class="big">${util}% used</div>
+    <div>Fixed layout: <b>${fixedCount}</b> pieces · Extra placed: <b class="${r.unplaced.length ? 'warn' : 'ok'}">${extraPlaced} / ${extraPlaced + r.unplaced.length}</b></div>
+    ${r.unplaced.length ? `<div class="warn">Did not fit: ${byName(r.unplaced)}</div>` : ''}
+    ${filled.length ? `<div class="ok">Scrap fill: +${filled.length} pieces (${byName(filled)})</div>` : ''}
+    <div>Leftover area: <b>${leftover.toLocaleString()}</b></div>
+    <div>Largest usable leftover: <b>${lfr ? `${lfr.w} × ${lfr.h}` : '—'}</b></div>
+    <div style="color:var(--muted);font-size:11px">result ${r.rank} · strategy: ${r.label}</div>`;
+}
+
+function draw() {
+  const r = lastResult;
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const wrap = $('canvasWrap');
+  const pad = 40;
+  const scale = Math.min(
+    (wrap.clientWidth - pad) / r.plateW,
+    (wrap.clientHeight - pad) / r.plateH
+  );
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = r.plateW * scale * dpr;
+  cv.height = r.plateH * scale * dpr;
+  cv.style.width = r.plateW * scale + 'px';
+  cv.style.height = r.plateH * scale + 'px';
+  ctx.scale(dpr * scale, dpr * scale);
+
+  // plate
+  ctx.fillStyle = '#e9e5dd';
+  ctx.fillRect(0, 0, r.plateW, r.plateH);
+
+  // largest leftover rect (dashed outline)
+  const lfr = r.reservedLfr || clampedLargestFree(r.packer, r.plateW, r.plateH);
+  if (lfr) {
+    ctx.fillStyle = 'rgba(95,208,138,0.12)';
+    ctx.fillRect(lfr.x, lfr.y, lfr.w, lfr.h);
+    ctx.strokeStyle = '#3da865';
+    ctx.setLineDash([8 / scale, 6 / scale]);
+    ctx.lineWidth = 2 / scale;
+    ctx.strokeRect(lfr.x, lfr.y, lfr.w, lfr.h);
+    ctx.setLineDash([]);
+  }
+
+  // pieces
+  for (const n of r.packer.placed) {
+    if (!n.piece) continue; // reserved leftover, drawn above
+    const p = n.piece;
+    const w = n.rot ? p.h : p.w, h = n.rot ? p.w : p.h;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(n.x, n.y, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1 / scale;
+    ctx.strokeRect(n.x, n.y, w, h);
+
+    // label
+    const fontPx = Math.min(w, h) * 0.28;
+    if (fontPx * scale > 7) {
+      ctx.save();
+      ctx.translate(n.x + w / 2, n.y + h / 2);
+      if (h > w) ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = `600 ${fontPx}px -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((n.fixed ? '' : '+ ') + p.name + (n.rot ? ' ↻' : ''), 0, 0);
+      ctx.restore();
+    }
+
+    // extras get a white inner outline to stand out from the fixed layout
+    if (!n.fixed) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.5 / scale;
+      const inset = 1.5 / scale;
+      ctx.strokeRect(n.x + inset, n.y + inset, w - 2 * inset, h - 2 * inset);
+    }
+  }
+
+  // plate border
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 2 / scale;
+  ctx.strokeRect(0, 0, r.plateW, r.plateH);
+}
+
+window.addEventListener('resize', () => { if (lastResult) draw(); });
+
+renderFormats();
+$('packBtn').click(); // show fixed layout immediately on load
+</script>
+</body>
+</html>
