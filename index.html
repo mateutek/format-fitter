@@ -152,6 +152,10 @@
       <input type="checkbox" id="protectLeftover">
       <label for="protectLeftover">Keep largest leftover intact (don't fill it)</label>
     </div>
+    <div class="checkbox-row" style="margin-top:6px">
+      <input type="checkbox" id="noSameAdjacent">
+      <label for="noSameAdjacent">No identical size+rotation side-by-side (18×30 may neighbor 30×18, not another 18×30)</label>
+    </div>
     <div class="row" style="margin-top:6px">
       <div style="flex:1"><label>Iterations</label><input type="number" id="iters" value="100" min="1" max="2000"></div>
     </div>
@@ -175,6 +179,7 @@
   </div>
 
   <button id="packBtn">Pack sheet</button>
+<button class="secondary" id="savePngBtn">Save as PNG (transparent background)</button>
 
   <div id="progress" style="display:none">
     <div id="progBar"><div id="progFill"></div></div>
@@ -258,12 +263,31 @@ class MaxRects {
     }
   }
 
-  findBest(w, h, allowRotate, heur) {
+  // true if placing w×h at (x,y) would edge-touch an already-placed piece
+  // of identical placed dimensions (same size + same rotation). Squares are
+  // exempt — rotation can't differentiate them. Corner-only contact is fine.
+  violatesSameAdjacent(x, y, w, h) {
+    const eps = 1e-6;
+    if (Math.abs(w - h) < eps) return false;
+    for (const n of this.placed) {
+      if (!n.piece) continue;
+      if (Math.abs(n.w - w) > eps || Math.abs(n.h - h) > eps) continue;
+      const touchX = Math.abs(x + w - n.x) < eps || Math.abs(n.x + n.w - x) < eps;
+      const overlapY = Math.min(y + h, n.y + n.h) - Math.max(y, n.y) > eps;
+      const touchY = Math.abs(y + h - n.y) < eps || Math.abs(n.y + n.h - y) < eps;
+      const overlapX = Math.min(x + w, n.x + n.w) - Math.max(x, n.x) > eps;
+      if ((touchX && overlapY) || (touchY && overlapX)) return true;
+    }
+    return false;
+  }
+
+  findBest(w, h, allowRotate, heur, noSameAdjacent) {
     let best = null;
     for (const fr of this.free) {
       for (const rot of allowRotate && w !== h ? [false, true] : [false]) {
         const pw = rot ? h : w, ph = rot ? w : h;
-        if (pw <= fr.w && ph <= fr.h) {
+        if (pw <= fr.w && ph <= fr.h &&
+            !(noSameAdjacent && this.violatesSameAdjacent(fr.x, fr.y, pw, ph))) {
           const s = MaxRects.score(heur, fr, pw, ph);
           if (!best || s[0] < best.s[0] || (s[0] === best.s[0] && s[1] < best.s[1])) {
             best = { x: fr.x, y: fr.y, w: pw, h: ph, rot, s };
@@ -342,7 +366,7 @@ function packOnce(plateW, plateH, extras, allowRotate, kerf, opts) {
   const unplaced = [];
   for (const p of queue) {
     const heur = opts.heur || HEURS[Math.floor(Math.random() * HEURS.length)];
-    const node = packer.findBest(p.w + kerf, p.h + kerf, allowRotate, heur);
+    const node = packer.findBest(p.w + kerf, p.h + kerf, allowRotate, heur, opts.noSameAdjacent);
     if (node) { node.piece = p; packer.place(node); } else unplaced.push(p);
   }
 
@@ -360,7 +384,7 @@ function packOnce(plateW, plateH, extras, allowRotate, kerf, opts) {
     const heur = opts.random ? HEURS[Math.floor(Math.random() * HEURS.length)] : (opts.heur || 'BAF');
     let placed = false;
     for (const f of order) {
-      const node = packer.findBest(f.w + kerf, f.h + kerf, allowRotate, heur);
+      const node = packer.findBest(f.w + kerf, f.h + kerf, allowRotate, heur, opts.noSameAdjacent);
       if (node) {
         node.piece = { w: f.w, h: f.h, color: f.color, name: `${f.w}×${f.h}` };
         node.fill = true;
@@ -381,7 +405,7 @@ function packOnce(plateW, plateH, extras, allowRotate, kerf, opts) {
 
 let cancelRun = false;
 
-async function runIterations(plateW, plateH, extras, allowRotate, kerf, iterations, protectLeftover, onProgress) {
+async function runIterations(plateW, plateH, extras, allowRotate, kerf, iterations, protectLeftover, noSameAdjacent, onProgress) {
   // rank: max used area, then biggest contiguous leftover, then fewer cuts
   const cmp = (a, b) =>
     b.placedArea - a.placedArea ||
@@ -406,8 +430,8 @@ async function runIterations(plateW, plateH, extras, allowRotate, kerf, iteratio
     const end = Math.min(i + batch, iterations);
     for (; i < end; i++) {
       const opts = i < combos.length
-        ? { sort: SORTS[combos[i][0]], heur: combos[i][1], protectLeftover, label: `${combos[i][0]}/${combos[i][1]}` }
-        : { random: true, protectLeftover, label: `random #${i + 1}` };
+        ? { sort: SORTS[combos[i][0]], heur: combos[i][1], protectLeftover, noSameAdjacent, label: `${combos[i][0]}/${combos[i][1]}` }
+        : { random: true, protectLeftover, noSameAdjacent, label: `random #${i + 1}` };
       push(packOnce(plateW, plateH, extras, allowRotate, kerf, opts));
     }
     const dt = performance.now() - t0;
@@ -443,6 +467,7 @@ function configSig() {
   return JSON.stringify({
     w: +$('plateW').value, h: +$('plateH').value,
     k: +$('kerf').value, r: $('allowRotate').checked, p: $('protectLeftover').checked,
+    a: $('noSameAdjacent').checked,
     f: formats.map(f => [f.w, f.h, f.qty, f.minQty || 0]),
   });
 }
@@ -564,7 +589,7 @@ $('packBtn').addEventListener('click', async () => {
   const plateArea = plateW * plateH;
 
   topResults = await runIterations(plateW, plateH, extras, allowRotate, kerf, iters,
-    $('protectLeftover').checked, (done, total, best) => {
+    $('protectLeftover').checked, $('noSameAdjacent').checked, (done, total, best) => {
       if (!showProgress || !best) return;
       $('progFill').style.width = (done / total * 100) + '%';
       const elapsed = (performance.now() - t0) / 1000;
@@ -731,6 +756,49 @@ function draw() {
   ctx.lineWidth = 2 / scale;
   ctx.strokeRect(0, 0, r.plateW, r.plateH);
 }
+
+// export current result as PNG: transparent background, pieces only (no plate fill,
+// no leftover highlight) so the empty sheet area carries no white pixels
+$('savePngBtn').addEventListener('click', () => {
+  const r = lastResult;
+  if (!r) return;
+  const scale = Math.min(16, Math.floor(4000 / Math.max(r.plateW, r.plateH))); // cap ~4000px
+  const cv = document.createElement('canvas');
+  cv.width = r.plateW * scale;
+  cv.height = r.plateH * scale;
+  const ctx = cv.getContext('2d');
+  ctx.scale(scale, scale);
+
+  for (const n of r.packer.placed) {
+    if (!n.piece) continue;
+    const p = n.piece;
+    const w = n.rot ? p.h : p.w, h = n.rot ? p.w : p.h;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(n.x, n.y, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1 / scale;
+    ctx.strokeRect(n.x, n.y, w, h);
+
+    const fontPx = Math.min(w, h) * 0.28;
+    if (fontPx * scale > 7) {
+      ctx.save();
+      ctx.translate(n.x + w / 2, n.y + h / 2);
+      if (h > w) ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = `600 ${fontPx}px -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((n.fixed ? '' : '+ ') + p.name + (n.rot ? ' ↻' : ''), 0, 0);
+      ctx.restore();
+    }
+  }
+
+  const a = document.createElement('a');
+  const util = (r.placedArea / (r.plateW * r.plateH) * 100).toFixed(1);
+  a.download = `nesting-${r.plateW}x${r.plateH}-${util}pct.png`;
+  a.href = cv.toDataURL('image/png');
+  a.click();
+});
 
 window.addEventListener('resize', () => { if (lastResult) draw(); });
 
